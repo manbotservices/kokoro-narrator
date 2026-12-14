@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kokoro Narrator | ManBot</title>
+<meta name="description" content="ManBot Kokoro Narrator turns your script into spoken narration right on your device — then feeds Music Studio and Video Creator. No login, nothing uploaded.">
+<style>
+:root{--charcoal:#2b2b2e;--tile:#0d0d10;--ink:#f2f2f5;--muted:#a9a9b3;--line:#3a3a40;--purple:#a855f7;--purple2:#7c3aed;--lime:#a3e635;--baby:#7dd3fc;--pink:#f472b6;--gold:#fbbf24}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--charcoal);line-height:1.55}
+a{color:var(--baby);text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{background:linear-gradient(180deg,#1e1e21,#141416);border-bottom:2px solid var(--purple);box-shadow:0 2px 18px rgba(0,0,0,.55)}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:14px 0}
+.brand{font-weight:800;font-size:3rem;line-height:1;color:#fff;white-space:nowrap}
+.brand span{color:var(--baby)}
+.nav nav a{color:#d7f9ff;margin-left:20px;font-size:.95rem}
+.hero{background:radial-gradient(ellipse at 20% 0%,rgba(168,85,247,.28),transparent 55%),radial-gradient(ellipse at 85% 100%,rgba(125,211,252,.20),transparent 55%),linear-gradient(160deg,#333336,#232326);border-bottom:3px solid var(--lime);color:#fff;padding:44px 0 40px}
+.hero-banner{display:flex;gap:32px;align-items:stretch}
+.hero-copy{flex:1;min-width:0;align-self:center}
+.hero h1{font-size:3.1rem;line-height:1.05;margin-bottom:10px}
+.hero p{color:#d5d5dd;max-width:680px}
+.price-tag{display:inline-block;margin-top:16px;background:rgba(163,230,53,.14);border:1px solid var(--lime);color:var(--lime);padding:6px 16px;border-radius:999px;font-weight:700}
+.banner-avatar{width:240px;min-height:240px;align-self:stretch;object-fit:contain;border:3px solid rgba(255,255,255,.85);outline:3px solid var(--purple);outline-offset:4px;border-radius:16px;margin-left:auto}
+.authbox{margin-top:18px;background:rgba(163,230,53,.10);border:2px solid var(--lime);border-radius:14px;padding:14px 16px}
+.authbox strong{color:var(--lime)}
+.simlabel{display:inline-block;margin-top:14px;background:rgba(125,211,252,.14);border:1px solid var(--baby);color:var(--baby);padding:5px 14px;border-radius:999px;font-weight:800;font-size:.85rem;letter-spacing:.4px}
+.demo{padding:34px 0 56px}
+.panel{background:linear-gradient(165deg,#1a1a1e,#0d0d10 60%);border:1px solid #44444c;border-radius:16px;padding:24px;margin-bottom:20px;box-shadow:0 10px 28px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+.panel h2{font-size:1.25rem;color:#fff;margin-bottom:6px}
+.hint{color:var(--muted);font-size:.92rem;margin-bottom:14px}
+label{display:block;font-weight:700;color:#e8e8ee;font-size:.92rem;margin:14px 0 6px}
+textarea,select{width:100%;border:1px solid #4a4a52;border-radius:10px;padding:12px;font-size:1rem;font-family:inherit;outline:none;background:#1e1e21;color:#f2f2f5}
+textarea{min-height:170px;resize:vertical}
+textarea:focus,select:focus{border-color:var(--baby)}
+input[type=range]{width:100%;accent-color:var(--purple)}
+.bigbtn{display:block;width:100%;background:linear-gradient(180deg,#c084fc,var(--purple2) 55%,#5b21b6);color:#fff;box-shadow:0 0 18px rgba(168,85,247,.55),inset 0 1px 0 rgba(255,255,255,.35);border:none;border-radius:12px;padding:16px;font-size:1.05rem;font-weight:800;cursor:pointer;text-align:center;font-family:inherit}
+.bigbtn:hover{filter:brightness(1.18)}
+.bigbtn:disabled{background:#3a3a40;cursor:not-allowed;box-shadow:none;color:#a9a9b3}
+.limebtn{display:block;width:100%;background:linear-gradient(180deg,#d9f99d,#65a30d 60%,#3f6212);color:#0d0d10;box-shadow:0 0 18px rgba(163,230,53,.45);border:none;border-radius:12px;padding:16px;font-size:1.05rem;font-weight:800;cursor:pointer;text-align:center;font-family:inherit}
+.limebtn:disabled{background:#3a3a40;color:#a9a9b3;cursor:not-allowed;box-shadow:none}
+.ghostbtn{display:block;width:100%;background:linear-gradient(180deg,#1e1e21,#141416);color:var(--baby);border:2px solid var(--baby);border-radius:12px;padding:12px;font-weight:700;cursor:pointer;font-family:inherit;text-align:center}
+.ghostbtn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.status{margin-top:12px;font-weight:700;min-height:1.4em}
+.status.ok{color:var(--lime)}.status.err{color:var(--pink)}.status.info{color:var(--baby)}
+.counts{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.count{background:#1e1e21;border:1px solid #44444c;border-radius:999px;padding:5px 14px;font-size:.9rem;font-weight:700}
+.count b{color:var(--lime)}
+.progresswrap{display:none;margin-top:14px;background:#141416;border:1px solid #44444c;border-radius:12px;padding:14px}
+.progressbar{height:18px;background:#2b2b2e;border-radius:999px;overflow:hidden;border:1px solid #4a4a52}
+.progressfill{height:100%;width:0%;background:linear-gradient(90deg,var(--purple2),var(--baby),var(--lime));transition:width .3s}
+.progresslabel{margin-top:8px;font-size:.92rem;color:#d8d8e0;font-weight:700}
+.enginepick{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+.engine{border:2px solid #44444c;border-radius:14px;padding:16px;background:linear-gradient(165deg,#1a1a1e,#101013);cursor:pointer;text-align:left;color:var(--ink);font-family:inherit;width:100%}
+.engine.on{border-color:var(--lime);box-shadow:0 0 0 2px rgba(163,230,53,.35)}
+.engine .t{font-weight:800;color:#fff;font-size:1.02rem}
+.engine .b{color:var(--muted);font-size:.9rem;margin-top:4px}
+.lockbox{margin-top:16px;border:2px solid var(--gold);background:rgba(251,191,36,.08);border-radius:14px;padding:16px}
+.lockbox strong{color:var(--gold)}
+.samplechips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{border:1px solid #4a4a52;background:#232326;color:var(--ink);border-radius:999px;padding:7px 14px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.9rem}
+.chip:hover{border-color:var(--lime)}
+.wf-strip{background:linear-gradient(160deg,#1c1c1f,#0d0d10);border:2px solid #7c3aed;border-radius:16px;padding:14px 16px;margin:0 0 18px;box-shadow:0 0 14px rgba(124,58,237,.30)}
+.wf-strip h2{font-size:1.05rem;margin:0 0 8px;color:#fff}
+.wf-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:7px 0;font-size:.92rem}
+.wf-label{font-weight:800;color:#a3e635;min-width:118px}
+.wf-row.serious .wf-label{color:#38bdf8}
+.wf-step{display:inline-block;padding:6px 10px;border:1px solid #4a4a52;border-radius:999px;color:#f2f2f5;background:#232326;font-weight:700}
+.wf-step:hover{border-color:#a3e635}
+.wf-step.current{background:linear-gradient(180deg,#8b5cf6,#6d28d9);border-color:#c4b5fd;color:#fff;box-shadow:0 0 10px rgba(139,92,246,.55)}
+.wf-arrow{color:#a3e635;font-weight:900}
+.wf-note{color:#d8d8e0;font-size:.92rem;margin:8px 0 0}
+.wf-loaded{display:none;margin-top:10px;padding:10px 12px;border:1px solid #38bdf8;border-radius:10px;background:rgba(56,189,248,.12);color:#e0f2fe;font-size:.95rem}
+.trustbar{background:#141416;border-top:3px solid var(--purple);padding:30px 20px;text-align:center}
+.tb-title{font-size:1.4rem;font-weight:800;color:#fff;margin-bottom:12px}
+.trustbar ul{list-style:none;display:flex;flex-wrap:wrap;gap:10px 26px;justify-content:center}
+.trustbar li{color:#fff;font-weight:700}
+.trustbar li::before{content:"★ ";color:var(--purple)}
+.trustbar p{color:#a9a9b3;font-size:.9rem;margin:12px auto 0;max-width:640px}
+footer{background:#141416;border-top:1px solid var(--line);color:#a9a9b3;text-align:center;padding:26px 0;font-size:.9rem}
+@media(max-width:820px){.brand{font-size:1.9rem}.hero-banner{gap:16px}.hero h1{font-size:2.1rem}.banner-avatar{width:110px;min-height:0;height:auto;max-height:190px;align-self:center}.row,.row3,.enginepick{grid-template-columns:1fr}.wf-label{min-width:100%}.wf-step{padding:5px 8px;font-size:.86rem}}
+</style>
+</head>
+<body>
+<header><div class="wrap nav"><a class="brand" href="https://manbotservices.com">Man<span>Bot</span></a><nav><a href="https://manbotservices.com#creator">Creator Apps</a><a href="https://manbotservices.com#pricing">Pricing</a></nav></div></header>
+
+<div class="hero"><div class="wrap hero-banner">
+  <div class="hero-copy">
+    <h1>🎙️ Kokoro Narrator</h1>
+    <p>Type your script, pick a voice, hear it spoken — right here on your device. Then feed the narration into Music Studio and Video Creator for the full serious-creator pipeline.</p>
+    <span class="price-tag">Included in Creator Bundle $49.99/mo · standalone $9.99/mo (draft / founding price)</span>
+    <div class="authbox"><p><strong>🔒 Runs locally on your device.</strong> Your script is never uploaded. Kokoro voices download once (about 90–110 MB) and then work on-device; built-in browser voices work instantly with no download.</p></div>
+    <span class="simlabel">DEMO PREVIEW — narration plays here · audio export unlocks with Creator Bundle</span>
+  </div>
+  <img class="banner-avatar" src="manbot-avatar.webp" alt="ManBot avatar">
+</div></div>
+
+<div class="wrap demo">
+  <div class="wf-strip" aria-label="Creator workflow">
+    <h2>🧩 Creator workflows — every app pairs up</h2>
+    <div class="wf-row"><span class="wf-label">⚡ Quick flow</span><a class="wf-step" href="https://manbotservices.github.io/content-finder/">1 · Content Finder</a><span class="wf-arrow">→</span><a class="wf-step" href="https://manbotservices.github.io/meme-maker/">2 · GIF &amp; Meme Maker</a><span class="wf-arrow">→</span><a class="wf-step" href="https://manbotservices.github.io/multi-poster/">3 · Multi-Poster</a></div>
+    <div class="wf-row serious"><span class="wf-label">🎬 Serious flow</span><a class="wf-step current" aria-current="step" href="https://manbotservices.github.io/kokoro-narrator/">1 · Kokoro Narrator</a><span class="wf-arrow">→</span><a class="wf-step" href="https://manbotservices.github.io/music-studio/">2 · Music Studio</a><span class="wf-arrow">→</span><a class="wf-step" href="https://manbotservices.github.io/video-creator/">3 · Video Creator</a><span class="wf-arrow">→</span><a class="wf-step" href="https://manbotservices.github.io/multi-poster/">4 · Multi-Poster</a></div>
+    <p class="wf-note"><strong>Serious flow starts here:</strong> write and preview your narration, then carry the script into Music Studio (record it over your track) or Video Creator (soundtrack voice-over), and finish in Multi-Poster.</p>
+    <div class="wf-loaded" id="loadedNote"></div>
+  </div>
+
+  <div class="panel">
+    <h2>✍️ 1. Your script</h2>
+    <p class="hint">Write it like you'd say it. Short sentences narrate best. Your script saves on this device automatically.</p>
+    <label for="script">Narration script</label>
+    <textarea id="script" placeholder="Type or paste your narration script here…"></textarea>
+    <div class="counts"><span class="count"><b id="charCount">0</b> characters</span><span class="count"><b id="wordCount">0</b> words</span><span class="count">≈ <b id="estTime">0 sec</b> spoken</span></div>
+    <label>Try a sample script</label>
+    <div class="samplechips">
+      <button class="chip" type="button" data-sample="commercial">📣 30-second commercial</button>
+      <button class="chip" type="button" data-sample="intro">🎬 Video intro</button>
+      <button class="chip" type="button" data-sample="story">📖 Story opener</button>
+    </div>
+    <p class="status info" id="scriptStatus" role="status"></p>
+  </div>
+
+  <div class="panel">
+    <h2>🗣️ 2. Pick a voice engine</h2>
+    <p class="hint">Two ways to hear it. <strong>Browser voices</strong> are instant and reliable. <strong>Kokoro voices</strong> sound more natural but download a voice model once (about 90–110 MB — use Wi-Fi). If Kokoro can't load, you'll see exactly why and browser voices still work.</p>
+    <div class="enginepick">
+      <button class="engine on" id="engineBrowser" type="button" aria-pressed="true"><div class="t">⚡ Browser voices — instant</div><div class="b">Built into your phone/computer. No download. Works right now.</div></button>
+      <button class="engine" id="engineKokoro" type="button" aria-pressed="false"><div class="t">🎙️ Kokoro voices — natural</div><div class="b">Studio-style AI voices, on-device. One-time model download, then cached.</div></button>
+    </div>
+
+    <div id="browserVoiceBox">
+      <label for="browserVoice">Browser voice</label>
+      <select id="browserVoice"></select>
+      <div class="row">
+        <div><label for="rate">Speed — <span id="rateVal">1.0×</span></label><input type="range" id="rate" min="0.5" max="1.8" step="0.05" value="1"></div>
+        <div><label for="pitch">Pitch — <span id="pitchVal">1.0</span></label><input type="range" id="pitch" min="0.5" max="1.8" step="0.05" value="1"></div>
+      </div>
+    </div>
+
+    <div id="kokoroBox" style="display:none">
+      <label for="kokoroVoice">Kokoro voice</label>
+      <select id="kokoroVoice"></select>
+      <label for="kokoroSpeed">Kokoro speed — <span id="kokoroSpeedVal">1.0×</span></label>
+      <input type="range" id="kokoroSpeed" min="0.6" max="1.5" step="0.05" value="1">
+      <button class="bigbtn" id="loadKokoroBtn" type="button" style="margin-top:14px">⬇️ Load Kokoro voices (one-time download)</button>
+      <div class="progresswrap" id="progressWrap">
+        <div class="progressbar"><div class="progressfill" id="progressFill"></div></div>
+        <div class="progresslabel" id="progressLabel">Starting…</div>
+        <button class="ghostbtn" id="cancelLoadBtn" type="button" style="margin-top:10px">✖ Cancel loading</button>
+      </div>
+      <p class="status info" id="kokoroStatus" role="status">Kokoro not loaded yet — browser voices above work instantly meanwhile.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>▶️ 3. Hear your narration</h2>
+    <p class="hint">Preview plays right here in the demo. Long scripts are spoken sentence by sentence so pause and stop stay responsive.</p>
+    <div class="row3">
+      <button class="limebtn" id="playBtn" type="button">▶ Play narration</button>
+      <button class="ghostbtn" id="pauseBtn" type="button" disabled>⏸ Pause</button>
+      <button class="ghostbtn" id="stopBtn" type="button" disabled>■ Stop</button>
+    </div>
+    <p class="status info" id="playStatus" role="status">Ready when you are.</p>
+    <div class="lockbox">
+      <p><strong>🔒 Demo preview — downloads unlock with Creator Bundle $49.99/mo.</strong> Exporting the narration as an audio file is locked in this demo, same as every creator app.</p>
+      <a class="bigbtn" href="https://square.link/u/InOCPr8Q" target="_blank" rel="noopener" style="margin-top:12px">🔒 Download narration audio — unlock $49.99/mo</a>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>➡️ 4. Feed it into the pipeline</h2>
+    <p class="hint">Your script carries over on this device. In Music Studio, record the narration over your track in the Voice Recorder. In Video Creator, use it as your voice-over script with your soundtrack. Audio-file export unlocks with the Creator Bundle — in the demo, preview here and record the take there.</p>
+    <div class="row">
+      <button class="bigbtn" id="nextMusicBtn" type="button">Next: Music Studio →</button>
+      <button class="limebtn" id="nextVideoBtn" type="button">Next: Video Creator →</button>
+    </div>
+    <p class="status info" id="nextStatus" role="status"></p>
+  </div>
+</div>
+
+<section class="trustbar" aria-label="ManBot values">
+  <div class="tb-title">Built Different</div>
+  <ul><li>Private &amp; Secure</li><li>No Data Harvesting</li><li>No Data-Center Clouds</li><li>No Electric-Grid Spikes</li></ul>
+  <p>ManBot runs lean and local-minded — your script and your voice stay on your device.</p>
+</section>
+<footer><div class="wrap"><p>ManBot (Aaron Villa) · <a href="https://manbotservices.com">manbotservices.com</a> · <a href="mailto:aaron@manbotservices.com">aaron@manbotservices.com</a></p></div></footer>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const scriptEl=$("script"),scriptStatus=$("scriptStatus"),playStatus=$("playStatus"),kokoroStatus=$("kokoroStatus");
+let engine="browser",kokoro=null,kokoroLoading=false,kokoroCancelled=false,playing=false,paused=false,queue=[],queueIdx=0,audioCtx=null,kokoroSource=null,kokoroStartedAt=0,kokoroPausedAt=0,kokoroBuffer=null;
+
+const SAMPLES={
+commercial:"Missed a customer's call? ManBot texts them back in about a minute, so the job goes to you, not the next business on Google. Automation that feels like a hire, priced like software. Try the live demos at ManBot Services dot com.",
+intro:"Welcome back to the channel. Today we are building something serious, step by step, with tools that run right on your own device. No uploads, no waiting, just results.",
+story:"The town was quiet that morning, the kind of quiet that means something is about to happen. She opened the door, took a deep breath, and smiled. Today was the day everything changed."
+};
+const KOKORO_VOICES=[
+["af_heart","Heart — American female (best grade)"],["af_bella","Bella — American female"],["af_nicole","Nicole — American female, soft"],["af_aoede","Aoede — American female"],["af_kore","Kore — American female"],["af_sarah","Sarah — American female"],["af_alloy","Alloy — American female"],["af_jessica","Jessica — American female"],["af_nova","Nova — American female"],["af_river","River — American female"],["af_sky","Sky — American female"],
+["am_michael","Michael — American male"],["am_fenrir","Fenrir — American male"],["am_puck","Puck — American male"],["am_adam","Adam — American male"],["am_echo","Echo — American male"],["am_eric","Eric — American male"],["am_liam","Liam — American male"],["am_onyx","Onyx — American male"],["am_santa","Santa — American male"],
+["bf_emma","Emma — British female"],["bf_alice","Alice — British female"],["bf_isabella","Isabella — British female"],["bf_lily","Lily — British female"],["bm_george","George — British male"],["bm_fable","Fable — British male"],["bm_daniel","Daniel — British male"],["bm_lewis","Lewis — British male"]
+];
+KOKORO_VOICES.forEach(([id,label])=>{const o=document.createElement("option");o.value=id;o.textContent=label;$("kokoroVoice").appendChild(o);});
+
+function setStatus(el,msg,kind){el.textContent=msg;el.className="status "+(kind||"info");}
+function counts(){
+  const t=scriptEl.value,words=(t.trim().match(/\S+/g)||[]).length;
+  $("charCount").textContent=t.length;$("wordCount").textContent=words;
+  const sec=Math.round(words/2.5);
+  $("estTime").textContent=sec<60?sec+" sec":Math.floor(sec/60)+" min "+(sec%60)+" sec";
+  try{localStorage.setItem("manbot_narration_script",t);}catch(e){}
+}
+scriptEl.addEventListener("input",counts);
+document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{scriptEl.value=SAMPLES[b.dataset.sample];counts();setStatus(scriptStatus,"Sample script loaded — edit it to make it yours.","ok");scriptEl.focus();}));
+
+/* Prefill: saved narration script first, then creator caption handoff */
+(function(){
+  let saved="",caption="";
+  try{saved=localStorage.getItem("manbot_narration_script")||"";caption=localStorage.getItem("manbot_creator_caption")||"";}catch(e){}
+  if(saved.trim()){scriptEl.value=saved;const n=$("loadedNote");n.style.display="block";n.textContent="🎙️ Your saved narration script was loaded from this device.";}
+  else if(caption.trim()){scriptEl.value=caption;const n=$("loadedNote");n.style.display="block";n.textContent="🧩 Caption loaded from the creator workflow — edit it into a narration script.";}
+  else scriptEl.value=SAMPLES.commercial;
+  counts();
+})();
+
+/* Engine picker */
+function pickEngine(which){
+  engine=which;
+  $("engineBrowser").classList.toggle("on",which==="browser");
+  $("engineKokoro").classList.toggle("on",which==="kokoro");
+  $("engineBrowser").setAttribute("aria-pressed",which==="browser");
+  $("engineKokoro").setAttribute("aria-pressed",which==="kokoro");
+  $("browserVoiceBox").style.display=which==="browser"?"block":"none";
+  $("kokoroBox").style.display=which==="kokoro"?"block":"none";
+  stopAll(true);
+  setStatus(playStatus,which==="browser"?"Browser voices ready — press Play.":(kokoro?"Kokoro voices loaded — press Play.":"Load Kokoro voices first, or switch back to instant browser voices."),"info");
+}
+$("engineBrowser").addEventListener("click",()=>pickEngine("browser"));
+$("engineKokoro").addEventListener("click",()=>pickEngine("kokoro"));
+
+/* Browser voices */
+function loadBrowserVoices(){
+  const sel=$("browserVoice"),voices=("speechSynthesis" in window)?speechSynthesis.getVoices():[];
+  sel.innerHTML="";
+  if(!voices.length){const o=document.createElement("option");o.textContent="No browser voices found on this device";sel.appendChild(o);return;}
+  const en=voices.filter(v=>/^en/i.test(v.lang)),list=en.length?en:voices;
+  list.forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name+" ("+v.lang+")"+(v.default?" — default":"");sel.appendChild(o);});
+  const pref=list.find(v=>v.default)||list[0];if(pref)sel.value=pref.name;
+}
+if("speechSynthesis" in window){loadBrowserVoices();speechSynthesis.onvoiceschanged=loadBrowserVoices;}
+$("rate").addEventListener("input",e=>$("rateVal").textContent=Number(e.target.value).toFixed(2).replace(/0$/,"")+"×");
+$("pitch").addEventListener("input",e=>$("pitchVal").textContent=Number(e.target.value).toFixed(2).replace(/0$/,""));
+$("kokoroSpeed").addEventListener("input",e=>$("kokoroSpeedVal").textContent=Number(e.target.value).toFixed(2).replace(/0$/,"")+"×");
+
+/* Kokoro loading — honest progress, cancel, retry, never silent */
+$("cancelLoadBtn").addEventListener("click",()=>{kokoroCancelled=true;setStatus(kokoroStatus,"Cancelling… the download may finish in the background, but it will not be used. Browser voices still work.","info");});
+$("loadKokoroBtn").addEventListener("click",async()=>{
+  if(kokoro){setStatus(kokoroStatus,"✅ Kokoro voices are already loaded.","ok");return;}
+  if(kokoroLoading)return;
+  kokoroLoading=true;kokoroCancelled=false;
+  const btn=$("loadKokoroBtn");btn.disabled=true;btn.textContent="⏳ Loading Kokoro…";
+  $("progressWrap").style.display="block";
+  const fill=$("progressFill"),label=$("progressLabel");
+  fill.style.width="4%";label.textContent="Connecting to the Kokoro voice library…";
+  setStatus(kokoroStatus,"Downloading the Kokoro model once (about 90–110 MB). Keep this page open — progress shows below.","info");
+  const started=Date.now();
+  const ticker=setInterval(()=>{if(!kokoroLoading)return;const s=Math.round((Date.now()-started)/1000);label.textContent="Loading Kokoro model… "+s+"s elapsed. Large download — Wi-Fi recommended.";},1000);
+  try{
+    const mod=await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js");
+    if(kokoroCancelled)throw new Error("cancelled");
+    fill.style.width="15%";label.textContent="Library loaded. Downloading voice model…";
+    const device=("gpu" in navigator)?"webgpu":"wasm";
+    let lastPct=15;
+    const onProgress=p=>{
+      try{
+        if(p&&p.status==="progress"&&p.total){const pct=15+Math.round(80*(p.loaded/p.total));if(pct>lastPct){lastPct=pct;fill.style.width=pct+"%";label.textContent="Downloading "+(p.file||"model")+" — "+Math.round(p.loaded/1048576)+" / "+Math.round(p.total/1048576)+" MB";}
+        }else if(p&&p.file){label.textContent="Loading "+p.file+"…";}
+      }catch(e){}
+    };
+    let tts;
+    try{
+      tts=await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",{dtype:device==="webgpu"?"fp32":"q8",device:device,progress_callback:onProgress});
+    }catch(firstErr){
+      if(device!=="wasm"&&!kokoroCancelled){
+        label.textContent="Graphics mode failed — retrying in compatibility mode…";
+        tts=await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",{dtype:"q8",device:"wasm",progress_callback:onProgress});
+      }else throw firstErr;
+    }
+    if(kokoroCancelled)throw new Error("cancelled");
+    kokoro=tts;
+    try{
+      const voices=tts.list_voices?tts.list_voices():null;
+      if(voices&&voices.length){
+        const sel=$("kokoroVoice"),cur=sel.value;sel.innerHTML="";
+        voices.forEach(v=>{const id=typeof v==="string"?v:(v.id||v.name);const known=KOKORO_VOICES.find(k=>k[0]===id);const o=document.createElement("option");o.value=id;o.textContent=known?known[1]:id;sel.appendChild(o);});
+        if([...sel.options].some(o=>o.value===cur))sel.value=cur;
+      }
+    }catch(e){}
+    fill.style.width="100%";label.textContent="✅ Kokoro voices loaded and cached on this device.";
+    setStatus(kokoroStatus,"✅ Kokoro voices loaded. Pick a voice and press Play narration.","ok");
+    btn.textContent="✅ Kokoro voices loaded";
+  }catch(err){
+    const msg=String(err&&err.message||err);
+    if(msg==="cancelled"){label.textContent="Loading cancelled.";setStatus(kokoroStatus,"Loading cancelled. Browser voices still work instantly — switch engines above, or tap Load to retry.","info");}
+    else{label.textContent="❌ Kokoro could not load.";setStatus(kokoroStatus,"❌ Kokoro could not load ("+msg.slice(0,160)+"). No problem — browser voices work instantly. Check your connection and tap Load to retry.","err");}
+    btn.disabled=false;btn.textContent="↻ Retry loading Kokoro voices";
+  }finally{clearInterval(ticker);kokoroLoading=false;}
+});
+
+/* Playback */
+function sentences(text){
+  const parts=text.replace(/\s+/g," ").match(/[^.!?…]+[.!?…]*/g)||[];
+  const out=[];let buf="";
+  parts.forEach(p=>{p=p.trim();if(!p)return;if((buf+" "+p).length>220&&buf){out.push(buf);buf=p;}else buf=buf?buf+" "+p:p;});
+  if(buf)out.push(buf);
+  return out.length?out:[text.trim()];
+}
+function transportUI(){
+  $("playBtn").disabled=playing&&!paused;
+  $("playBtn").textContent=paused?"▶ Resume narration":"▶ Play narration";
+  $("pauseBtn").disabled=!playing||paused;
+  $("stopBtn").disabled=!playing;
+}
+function stopAll(silent){
+  if("speechSynthesis" in window)speechSynthesis.cancel();
+  if(kokoroSource){try{kokoroSource.onended=null;kokoroSource.stop();}catch(e){}kokoroSource=null;}
+  playing=false;paused=false;queue=[];queueIdx=0;kokoroBuffer=null;transportUI();
+  if(!silent)setStatus(playStatus,"Stopped.","info");
+}
+$("stopBtn").addEventListener("click",()=>stopAll(false));
+$("pauseBtn").addEventListener("click",()=>{
+  if(!playing||paused)return;
+  if(engine==="browser"&&"speechSynthesis" in window)speechSynthesis.pause();
+  if(engine==="kokoro"&&audioCtx){audioCtx.suspend();}
+  paused=true;transportUI();setStatus(playStatus,"⏸ Paused — press Resume to continue.","info");
+});
+$("playBtn").addEventListener("click",async()=>{
+  const text=scriptEl.value.trim();
+  if(!text){setStatus(playStatus,"✍️ Write a script first — the box above is empty.","err");scriptEl.focus();return;}
+  counts();
+  if(paused){
+    if(engine==="browser"&&"speechSynthesis" in window)speechSynthesis.resume();
+    if(engine==="kokoro"&&audioCtx)await audioCtx.resume();
+    paused=false;transportUI();setStatus(playStatus,"▶ Resumed.","ok");return;
+  }
+  stopAll(true);
+  if(engine==="browser")playBrowser(text);else playKokoro(text);
+});
+function playBrowser(text){
+  if(!("speechSynthesis" in window)){setStatus(playStatus,"❌ This browser has no built-in voices. Try Kokoro voices instead.","err");return;}
+  queue=sentences(text);queueIdx=0;playing=true;paused=false;transportUI();
+  const voice=speechSynthesis.getVoices().find(v=>v.name===$("browserVoice").value);
+  const next=()=>{
+    if(!playing)return;
+    if(queueIdx>=queue.length){playing=false;transportUI();setStatus(playStatus,"✅ Narration finished.","ok");return;}
+    const u=new SpeechSynthesisUtterance(queue[queueIdx]);
+    if(voice)u.voice=voice;
+    u.rate=Number($("rate").value);u.pitch=Number($("pitch").value);
+    setStatus(playStatus,"▶ Speaking sentence "+(queueIdx+1)+" of "+queue.length+"…","info");
+    u.onend=()=>{queueIdx++;next();};
+    u.onerror=e=>{if(e.error==="canceled"||e.error==="interrupted")return;playing=false;transportUI();setStatus(playStatus,"❌ Browser voice stopped ("+e.error+"). Tap Play to try again.","err");};
+    speechSynthesis.speak(u);
+  };
+  next();
+}
+async function playKokoro(text){
+  if(!kokoro){setStatus(playStatus,"🎙️ Kokoro voices aren't loaded yet — tap “Load Kokoro voices” above, or switch to instant browser voices.","err");$("loadKokoroBtn").focus();return;}
+  playing=true;paused=false;transportUI();
+  setStatus(playStatus,"🎙️ Generating Kokoro narration on your device… longer scripts take a little while.","info");
+  try{
+    const chunks=sentences(text);
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    await audioCtx.resume();
+    for(let i=0;i<chunks.length;i++){
+      if(!playing)return;
+      setStatus(playStatus,"🎙️ Generating sentence "+(i+1)+" of "+chunks.length+"…","info");
+      const audio=await kokoro.generate(chunks[i],{voice:$("kokoroVoice").value,speed:Number($("kokoroSpeed").value)});
+      if(!playing)return;
+      const data=audio.audio,sr=audio.sampling_rate||24000;
+      const buffer=audioCtx.createBuffer(1,data.length,sr);
+      buffer.copyToChannel(data,0);kokoroBuffer=buffer;
+      await new Promise(resolve=>{
+        kokoroSource=audioCtx.createBufferSource();kokoroSource.buffer=buffer;kokoroSource.connect(audioCtx.destination);
+        kokoroSource.onended=()=>{kokoroSource=null;resolve();};
+        setStatus(playStatus,"▶ Playing Kokoro sentence "+(i+1)+" of "+chunks.length+"…","ok");
+        kokoroSource.start();
+      });
+    }
+    if(playing){playing=false;transportUI();setStatus(playStatus,"✅ Kokoro narration finished.","ok");}
+  }catch(err){
+    playing=false;paused=false;transportUI();
+    setStatus(playStatus,"❌ Kokoro generation failed ("+String(err&&err.message||err).slice(0,160)+"). Browser voices still work — switch engines above.","err");
+  }
+}
+
+/* Next steps — save script, then go */
+function goNext(url,label){
+  counts();
+  try{localStorage.setItem("manbot_narration_script",scriptEl.value);localStorage.setItem("manbot_creator_caption",scriptEl.value);}catch(e){}
+  setStatus($("nextStatus"),"✅ Script saved on this device — opening "+label+"…","ok");
+  setTimeout(()=>{location.href=url;},450);
+}
+$("nextMusicBtn").addEventListener("click",()=>goNext("https://manbotservices.github.io/music-studio/","Music Studio"));
+$("nextVideoBtn").addEventListener("click",()=>goNext("https://manbotservices.github.io/video-creator/","Video Creator"));
+transportUI();
+</script>
+</body>
+</html>
