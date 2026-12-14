@@ -171,11 +171,16 @@ footer{background:#141416;border-top:1px solid var(--line);color:#a9a9b3;text-al
 
   <div class="panel">
     <h2>➡️ 4. Feed it into the pipeline</h2>
-    <p class="hint">Your script carries over on this device. In Music Studio, record the narration over your track in the Voice Recorder. In Video Creator, use it as your voice-over script with your soundtrack. Audio-file export unlocks with the Creator Bundle — in the demo, preview here and record the take there.</p>
+    <p class="hint">Your script carries over on this device. Generate with <strong>Kokoro voices</strong>, then feed the narration audio directly into Music Studio or Video Creator below — no file download. Browser voices are preview-only and cannot be captured or fed. Audio-file download stays locked in the demo and unlocks with the Creator Bundle.</p>
     <div class="row">
-      <button class="bigbtn" id="nextMusicBtn" type="button">Next: Music Studio →</button>
-      <button class="limebtn" id="nextVideoBtn" type="button">Next: Video Creator →</button>
+      <button class="bigbtn" id="feedNarrationMusicBtn" type="button">🎧 Feed narration to Music Studio →</button>
+      <button class="limebtn" id="feedNarrationVideoBtn" type="button">🎬 Feed narration to Video Creator →</button>
     </div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghostbtn" id="nextMusicBtn" type="button" style="margin-top:0">Next: Music Studio (script only) →</button>
+      <button class="ghostbtn" id="nextVideoBtn" type="button" style="margin-top:0">Next: Video Creator (script only) →</button>
+    </div>
+    <p class="status info" id="feedStatus" role="status"></p>
     <p class="status info" id="nextStatus" role="status"></p>
   </div>
 </div>
@@ -191,6 +196,7 @@ footer{background:#141416;border-top:1px solid var(--line);color:#a9a9b3;text-al
 "use strict";
 const $=id=>document.getElementById(id);
 const scriptEl=$("script"),scriptStatus=$("scriptStatus"),playStatus=$("playStatus"),kokoroStatus=$("kokoroStatus");
+let lastKokoroChunks=[],lastKokoroScript="",lastKokoroVoice="",lastKokoroSpeed=1,lastKokoroComplete=false;
 let engine="browser",kokoro=null,kokoroLoading=false,kokoroCancelled=false,playing=false,paused=false,queue=[],queueIdx=0,audioCtx=null,kokoroSource=null,kokoroStartedAt=0,kokoroPausedAt=0,kokoroBuffer=null;
 
 const SAMPLES={
@@ -372,6 +378,7 @@ async function playKokoro(text){
   setStatus(playStatus,"🎙️ Generating Kokoro narration on your device… longer scripts take a little while.","info");
   try{
     const chunks=sentences(text);
+    lastKokoroChunks=[];lastKokoroComplete=false;lastKokoroScript=text;lastKokoroVoice=$("kokoroVoice").value;lastKokoroSpeed=Number($("kokoroSpeed").value);
     audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
     await audioCtx.resume();
     for(let i=0;i<chunks.length;i++){
@@ -380,6 +387,7 @@ async function playKokoro(text){
       const audio=await kokoro.generate(chunks[i],{voice:$("kokoroVoice").value,speed:Number($("kokoroSpeed").value)});
       if(!playing)return;
       const data=audio.audio,sr=audio.sampling_rate||24000;
+      lastKokoroChunks.push({data:new Float32Array(data),sampleRate:sr});
       const buffer=audioCtx.createBuffer(1,data.length,sr);
       buffer.copyToChannel(data,0);kokoroBuffer=buffer;
       await new Promise(resolve=>{
@@ -389,7 +397,7 @@ async function playKokoro(text){
         kokoroSource.start();
       });
     }
-    if(playing){playing=false;transportUI();setStatus(playStatus,"✅ Kokoro narration finished.","ok");}
+    if(playing){lastKokoroComplete=true;playing=false;transportUI();setStatus(playStatus,"✅ Kokoro narration finished — ready to feed below.","ok");}
   }catch(err){
     playing=false;paused=false;transportUI();
     setStatus(playStatus,"❌ Kokoro generation failed ("+String(err&&err.message||err).slice(0,160)+"). Browser voices still work — switch engines above.","err");
@@ -405,6 +413,72 @@ function goNext(url,label){
 }
 $("nextMusicBtn").addEventListener("click",()=>goNext("https://manbotservices.github.io/music-studio/","Music Studio"));
 $("nextVideoBtn").addEventListener("click",()=>goNext("https://manbotservices.github.io/video-creator/","Video Creator"));
+
+/* Shared creator-media feed (same manbotservices.github.io origin):
+   IndexedDB 'manbot-creator-media', store 'media',
+   keys 'music_track' and 'narration_track' -> {blob,name,type,updated}.
+   Internal app-to-app feed only — this is NOT a device download. */
+function manbotMediaDB(){return new Promise(function(resolve,reject){
+  if(!window.indexedDB){reject(new Error("IndexedDB is not available in this browser"));return;}
+  var req=indexedDB.open("manbot-creator-media",1);
+  req.onupgradeneeded=function(){var db=req.result;if(!db.objectStoreNames.contains("media"))db.createObjectStore("media");};
+  req.onsuccess=function(){resolve(req.result);};
+  req.onerror=function(){reject(req.error||new Error("Could not open the creator media store"));};
+});}
+function manbotMediaPut(key,blob,name){return manbotMediaDB().then(function(db){return new Promise(function(resolve,reject){
+  var rec={blob:blob,name:name||key,type:(blob&&blob.type)||"audio/wav",updated:Date.now()};
+  var tx=db.transaction("media","readwrite");tx.objectStore("media").put(rec,key);
+  tx.oncomplete=function(){db.close();resolve(rec);};
+  tx.onerror=function(){db.close();reject(tx.error||new Error("Could not save the fed track"));};
+});});}
+function manbotMediaGet(key){return manbotMediaDB().then(function(db){return new Promise(function(resolve,reject){
+  var req=db.transaction("media","readonly").objectStore("media").get(key);
+  req.onsuccess=function(){db.close();resolve(req.result||null);};
+  req.onerror=function(){db.close();reject(req.error||new Error("Could not read the creator media store"));};
+});});}
+
+/* ---------- Feed generated Kokoro narration (IDB, no download) ---------- */
+function encodeNarrationWav(chunks){
+  if(!chunks.length)throw new Error("No Kokoro audio generated yet.");
+  const sr=chunks[0].sampleRate||24000;
+  let total=0;chunks.forEach(c=>{total+=c.data.length;});
+  const bytes=44+total*2,ab=new ArrayBuffer(bytes),v=new DataView(ab);
+  const wstr=(off,str)=>{for(let i=0;i<str.length;i++)v.setUint8(off+i,str.charCodeAt(i));};
+  wstr(0,"RIFF");v.setUint32(4,bytes-8,true);wstr(8,"WAVE");wstr(12,"fmt ");
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+  wstr(36,"data");v.setUint32(40,total*2,true);
+  let off=44;
+  chunks.forEach(c=>{for(let i=0;i<c.data.length;i++){const x=Math.max(-1,Math.min(1,c.data[i]));v.setInt16(off,x<0?x*0x8000:x*0x7FFF,true);off+=2;}});
+  return new Blob([ab],{type:"audio/wav"});
+}
+async function feedNarration(url,label,btn){
+  const feedStatus=$("feedStatus");
+  counts();
+  try{localStorage.setItem("manbot_narration_script",scriptEl.value);localStorage.setItem("manbot_creator_caption",scriptEl.value);}catch(e){}
+  if(!lastKokoroChunks.length||!lastKokoroComplete){
+    setStatus(feedStatus,"🎙️ No complete Kokoro generation to feed yet. Browser voices can't be captured — they're preview-only. Switch to Kokoro voices, load them, press Play narration and let it finish, then tap Feed.","err");
+    return;
+  }
+  if(scriptEl.value.trim()!==lastKokoroScript||$("kokoroVoice").value!==lastKokoroVoice||Number($("kokoroSpeed").value)!==lastKokoroSpeed){
+    setStatus(feedStatus,"✍️ Script, voice or speed changed since the last Kokoro generation — press Play narration to regenerate, then tap Feed so the fed audio matches.","err");
+    return;
+  }
+  btn.disabled=true;
+  try{
+    setStatus(feedStatus,"Feeding Kokoro narration to "+label+" on this device…","info");
+    const blob=encodeNarrationWav(lastKokoroChunks);
+    const rec=await manbotMediaPut("narration_track",blob,"kokoro-narration.wav");
+    setStatus(feedStatus,"✅ Narration fed to "+label+": "+rec.name+" · "+new Date(rec.updated).toLocaleString()+". Opening "+label+"…","ok");
+    setTimeout(()=>{location.href=url;},700);
+  }catch(err){
+    setStatus(feedStatus,"❌ Could not feed narration: "+String(err&&err.message||err),"err");
+    btn.disabled=false;
+  }
+}
+$("feedNarrationMusicBtn").addEventListener("click",e=>feedNarration("https://manbotservices.github.io/music-studio/","Music Studio",e.currentTarget));
+$("feedNarrationVideoBtn").addEventListener("click",e=>feedNarration("https://manbotservices.github.io/video-creator/","Video Creator",e.currentTarget));
+
 transportUI();
 </script>
 </body>
