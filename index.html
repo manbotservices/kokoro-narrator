@@ -92,7 +92,7 @@ footer{background:#141416;border-top:1px solid var(--line);color:#a9a9b3;text-al
     <h1>🎙️ Kokoro Narrator</h1>
     <p>Type your script, pick a voice, hear it spoken — right here on your device. Then feed the narration into Music Studio and Video Creator for the full serious-creator pipeline.</p>
     <span class="price-tag">Included in Creator Bundle $24.99/mo · standalone $4.99/mo</span>
-    <div class="authbox"><p><strong>🔒 Runs locally on your device.</strong> Your script is never uploaded. Kokoro voices download once (about 90–110 MB) and then work on-device; built-in browser voices work instantly with no download.</p></div>
+    <div class="authbox"><p><strong>🔒 Runs locally on your device.</strong> Your script is never uploaded. Kokoro voices download once (about 95 MB in phone compatibility mode) and then work on-device; built-in browser voices work instantly with no download.</p></div>
     <span class="simlabel">DEMO PREVIEW — narration plays here · audio export unlocks with Creator Bundle</span>
   </div>
   <img class="banner-avatar" src="manbot-avatar.webp" alt="ManBot avatar">
@@ -124,7 +124,7 @@ footer{background:#141416;border-top:1px solid var(--line);color:#a9a9b3;text-al
 
   <div class="panel">
     <h2>🗣️ 2. Pick a voice engine</h2>
-    <p class="hint">Two ways to hear it. <strong>Browser voices</strong> are instant and reliable. <strong>Kokoro voices</strong> sound more natural but download a voice model once (about 90–110 MB — use Wi-Fi). If Kokoro can't load, you'll see exactly why and browser voices still work.</p>
+    <p class="hint">Two ways to hear it. <strong>Browser voices</strong> are instant and reliable. <strong>Kokoro voices</strong> sound more natural but download a voice model once (about 95 MB on phones — use Wi-Fi). If Kokoro can't load, you'll see exactly why and browser voices still work.</p>
     <div class="enginepick">
       <button class="engine on" id="engineBrowser" type="button" aria-pressed="true"><div class="t">⚡ Browser voices — instant</div><div class="b">Built into your phone/computer. No download. Works right now.</div></button>
       <button class="engine" id="engineKokoro" type="button" aria-pressed="false"><div class="t">🎙️ Kokoro voices — natural</div><div class="b">Studio-style AI voices, on-device. One-time model download, then cached.</div></button>
@@ -151,6 +151,7 @@ footer{background:#141416;border-top:1px solid var(--line);color:#a9a9b3;text-al
         <button class="ghostbtn" id="cancelLoadBtn" type="button" style="margin-top:10px">✖ Cancel loading</button>
       </div>
       <p class="status info" id="kokoroStatus" role="status">Kokoro not loaded yet — browser voices above work instantly meanwhile.</p>
+      <div id="kokoroLog" style="display:none;margin-top:10px;background:#141416;border:1px solid #44444c;border-radius:10px;padding:10px 12px;font-size:.85rem;color:#d8d8e0;white-space:pre-wrap;word-break:break-word"></div>
     </div>
   </div>
 
@@ -261,57 +262,137 @@ $("rate").addEventListener("input",e=>$("rateVal").textContent=Number(e.target.v
 $("pitch").addEventListener("input",e=>$("pitchVal").textContent=Number(e.target.value).toFixed(2).replace(/0$/,""));
 $("kokoroSpeed").addEventListener("input",e=>$("kokoroSpeedVal").textContent=Number(e.target.value).toFixed(2).replace(/0$/,"")+"×");
 
-/* Kokoro loading — honest progress, cancel, retry, never silent */
-$("cancelLoadBtn").addEventListener("click",()=>{kokoroCancelled=true;setStatus(kokoroStatus,"Cancelling… the download may finish in the background, but it will not be used. Browser voices still work.","info");});
+/* Kokoro loading — mobile-first, honest progress, cancel, retry, never silent.
+   Root cause of phone failures: Android Chrome exposes navigator.gpu, so the
+   old loader chose WebGPU + fp32 = a 326 MB model download that stalls/OOMs
+   on phones. Phones now get WASM + q8 (92 MB) first, single-threaded WASM
+   (GitHub Pages has no COOP/COEP, so threaded WASM/SharedArrayBuffer is
+   unavailable), WebGPU only with a real adapter and only as fallback. */
+function kokoroLogLine(msg){
+  const box=$("kokoroLog");box.style.display="block";
+  box.textContent+=(box.textContent?"\n":"")+new Date().toLocaleTimeString()+" — "+msg;
+}
+function isMobileDevice(){
+  const ua=navigator.userAgent||"";
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<820)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
+}
+$("cancelLoadBtn").addEventListener("click",()=>{kokoroCancelled=true;setStatus(kokoroStatus,"Cancelling… the current download may finish in the background, but it will not be used. Browser voices still work.","info");kokoroLogLine("Cancel requested by user.");});
 $("loadKokoroBtn").addEventListener("click",async()=>{
   if(kokoro){setStatus(kokoroStatus,"✅ Kokoro voices are already loaded.","ok");return;}
   if(kokoroLoading)return;
   kokoroLoading=true;kokoroCancelled=false;
   const btn=$("loadKokoroBtn");btn.disabled=true;btn.textContent="⏳ Loading Kokoro…";
   $("progressWrap").style.display="block";
+  $("kokoroLog").textContent="";
   const fill=$("progressFill"),label=$("progressLabel");
-  fill.style.width="4%";label.textContent="Connecting to the Kokoro voice library…";
-  setStatus(kokoroStatus,"Downloading the Kokoro model once (about 90–110 MB). Keep this page open — progress shows below.","info");
+  const mobile=isMobileDevice();
+  fill.style.width="3%";
+  label.textContent=mobile?"Phone detected — using compatibility mode (smaller 92 MB model).":"Connecting to the Kokoro voice library…";
+  setStatus(kokoroStatus,"Downloading the Kokoro model once (about "+(mobile?"95":"95–330")+" MB). Keep this page open and on Wi-Fi — exact progress and any error show below.","info");
+  kokoroLogLine("Start. Mobile="+mobile+", deviceMemory="+(navigator.deviceMemory||"unknown")+", cores="+(navigator.hardwareConcurrency||"unknown")+", online="+navigator.onLine);
   const started=Date.now();
-  const ticker=setInterval(()=>{if(!kokoroLoading)return;const s=Math.round((Date.now()-started)/1000);label.textContent="Loading Kokoro model… "+s+"s elapsed. Large download — Wi-Fi recommended.";},1000);
+  let progressText=label.textContent,lastProgressAt=Date.now();
+  const ticker=setInterval(()=>{
+    if(!kokoroLoading)return;
+    const s=Math.round((Date.now()-started)/1000),idle=Math.round((Date.now()-lastProgressAt)/1000);
+    label.textContent=progressText+" ("+s+"s elapsed"+(idle>20?", no progress for "+idle+"s — slow connection or stalled download":"")+")";
+  },1000);
+  const setProgress=(pct,text)=>{if(pct!=null)fill.style.width=Math.max(3,Math.min(100,pct))+"%";if(text)progressText=text;lastProgressAt=Date.now();};
   try{
+    if(!navigator.onLine)throw new Error("This device reports it is offline. Connect to Wi-Fi and retry.");
+    try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist();}catch(e){}
+    // Preflight: model config reachable before committing to a 92 MB download.
+    setProgress(5,"Checking the voice model server…");
+    try{
+      const pre=await fetch("https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/config.json",{cache:"no-store"});
+      kokoroLogLine("Model server check: HTTP "+pre.status);
+      if(!pre.ok)throw new Error("Model server returned HTTP "+pre.status+" for config.json");
+    }catch(preErr){
+      if(/HTTP/.test(preErr.message))throw preErr;
+      kokoroLogLine("Model server preflight could not complete ("+preErr.message+") — continuing, the library may still reach it.");
+    }
+    setProgress(8,"Downloading the Kokoro library…");
     const mod=await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js");
     if(kokoroCancelled)throw new Error("cancelled");
-    fill.style.width="15%";label.textContent="Library loaded. Downloading voice model…";
-    const device=("gpu" in navigator)?"webgpu":"wasm";
-    let lastPct=15;
+    kokoroLogLine("Library loaded from CDN.");
+    // Single-thread WASM on mobile / non-isolated pages; enable browser cache.
+    try{
+      const env=mod.env;
+      if(env){
+        env.allowRemoteModels=true;
+        if("useBrowserCache" in env)env.useBrowserCache=true;
+        const wasm=env.backends&&env.backends.onnx&&env.backends.onnx.wasm;
+        if(wasm){wasm.numThreads=mobile?1:Math.min(4,navigator.hardwareConcurrency||1);wasm.proxy=false;
+          kokoroLogLine("WASM threads="+wasm.numThreads+", crossOriginIsolated="+window.crossOriginIsolated);}
+      }
+    }catch(e){kokoroLogLine("Env tuning skipped: "+e.message);}
+    // Per-file progress aggregation (transformers.js reports per file).
+    const files={};
     const onProgress=p=>{
       try{
-        if(p&&p.status==="progress"&&p.total){const pct=15+Math.round(80*(p.loaded/p.total));if(pct>lastPct){lastPct=pct;fill.style.width=pct+"%";label.textContent="Downloading "+(p.file||"model")+" — "+Math.round(p.loaded/1048576)+" / "+Math.round(p.total/1048576)+" MB";}
-        }else if(p&&p.file){label.textContent="Loading "+p.file+"…";}
+        if(!p)return;
+        if(p.status==="progress"&&p.file&&p.total){
+          files[p.file]={loaded:p.loaded||0,total:p.total};
+          let loaded=0,total=0;Object.values(files).forEach(f=>{loaded+=f.loaded;total+=f.total;});
+          const pct=10+Math.round(82*(total?loaded/total:0));
+          setProgress(pct,"Downloading "+p.file.split("/").pop()+" — "+(loaded/1048576).toFixed(1)+" / "+(total/1048576).toFixed(1)+" MB total");
+        }else if(p.file&&(p.status==="initiate"||p.status==="download")){
+          setProgress(null,"Starting download: "+p.file);
+        }else if(p.status==="done"&&p.file){
+          kokoroLogLine("Downloaded "+p.file);
+        }else if(p.status==="ready"){
+          setProgress(94,"Model downloaded — starting the voice engine…");
+        }
       }catch(e){}
     };
-    let tts;
-    try{
-      tts=await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",{dtype:device==="webgpu"?"fp32":"q8",device:device,progress_callback:onProgress});
-    }catch(firstErr){
-      if(device!=="wasm"&&!kokoroCancelled){
-        label.textContent="Graphics mode failed — retrying in compatibility mode…";
-        tts=await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",{dtype:"q8",device:"wasm",progress_callback:onProgress});
-      }else throw firstErr;
-    }
-    if(kokoroCancelled)throw new Error("cancelled");
-    kokoro=tts;
-    try{
-      const voices=tts.list_voices?tts.list_voices():null;
-      if(voices&&voices.length){
-        const sel=$("kokoroVoice"),cur=sel.value;sel.innerHTML="";
-        voices.forEach(v=>{const id=typeof v==="string"?v:(v.id||v.name);const known=KOKORO_VOICES.find(k=>k[0]===id);const o=document.createElement("option");o.value=id;o.textContent=known?known[1]:id;sel.appendChild(o);});
-        if([...sel.options].some(o=>o.value===cur))sel.value=cur;
+    // Attempt order: phones WASM q8 first; WebGPU only with a real adapter.
+    let adapter=null;
+    try{if(navigator.gpu)adapter=await navigator.gpu.requestAdapter();}catch(e){kokoroLogLine("WebGPU adapter check failed: "+e.message);}
+    kokoroLogLine("WebGPU adapter: "+(adapter?"available":"not available"));
+    const attempts=mobile
+      ?[{device:"wasm",dtype:"q8",name:"phone compatibility (WASM, 92 MB)"}].concat(adapter?[{device:"webgpu",dtype:"q8",name:"graphics fallback (WebGPU q8)"}]:[])
+      : (adapter?[{device:"webgpu",dtype:"q8",name:"graphics (WebGPU q8)"},{device:"wasm",dtype:"q8",name:"compatibility (WASM q8)"}]
+                :[{device:"wasm",dtype:"q8",name:"compatibility (WASM q8)"}]);
+    let tts=null,lastErr=null;
+    for(const attempt of attempts){
+      if(kokoroCancelled)throw new Error("cancelled");
+      try{
+        setProgress(10,"Loading voices — "+attempt.name+"…");
+        kokoroLogLine("Trying "+attempt.name+"…");
+        tts=await mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX",{dtype:attempt.dtype,device:attempt.device,progress_callback:onProgress});
+        kokoroLogLine("Loaded via "+attempt.name+".");
+        break;
+      }catch(err){
+        lastErr=err;
+        kokoroLogLine("✖ "+attempt.name+" failed: "+String(err&&err.message||err).slice(0,300));
+        if(kokoroCancelled)throw new Error("cancelled");
       }
-    }catch(e){}
-    fill.style.width="100%";label.textContent="✅ Kokoro voices loaded and cached on this device.";
-    setStatus(kokoroStatus,"✅ Kokoro voices loaded. Pick a voice and press Play narration.","ok");
+    }
+    if(!tts)throw lastErr||new Error("All Kokoro loading modes failed");
+    if(kokoroCancelled)throw new Error("cancelled");
+    // Warm-up: prove synthesis actually runs on this phone before claiming ready.
+    setProgress(96,"Voices downloaded — testing one short line on this device…");
+    try{
+      const warm=await Promise.race([
+        tts.generate("Hi.",{voice:$("kokoroVoice").value||"af_heart",speed:1}),
+        new Promise((_,rej)=>setTimeout(()=>rej(new Error("Voice test timed out after 90s on this device (phonemizer/engine stall)")),90000))
+      ]);
+      if(!warm||!warm.audio||!warm.audio.length)throw new Error("Voice test returned no audio");
+      kokoroLogLine("Voice test passed ("+warm.audio.length+" samples @ "+(warm.sampling_rate||24000)+" Hz).");
+    }catch(warmErr){
+      kokoroLogLine("✖ Voice test failed: "+warmErr.message);
+      throw new Error("Model downloaded but voices could not speak on this device: "+warmErr.message);
+    }
+    kokoro=tts;
+    fill.style.width="100%";progressText="✅ Kokoro voices loaded, tested, and cached on this device.";label.textContent=progressText;
+    setStatus(kokoroStatus,"✅ Kokoro voices loaded and tested on this device. Pick a voice and press Play narration.","ok");
     btn.textContent="✅ Kokoro voices loaded";
   }catch(err){
     const msg=String(err&&err.message||err);
-    if(msg==="cancelled"){label.textContent="Loading cancelled.";setStatus(kokoroStatus,"Loading cancelled. Browser voices still work instantly — switch engines above, or tap Load to retry.","info");}
-    else{label.textContent="❌ Kokoro could not load.";setStatus(kokoroStatus,"❌ Kokoro could not load ("+msg.slice(0,160)+"). No problem — browser voices work instantly. Check your connection and tap Load to retry.","err");}
+    if(msg==="cancelled"){progressText="Loading cancelled.";label.textContent=progressText;setStatus(kokoroStatus,"Loading cancelled. Browser voices still work instantly — switch engines above, or tap Load to retry.","info");}
+    else{progressText="❌ Kokoro could not load.";label.textContent=progressText;
+      setStatus(kokoroStatus,"❌ Kokoro could not load: "+msg.slice(0,300)+" Browser voices still work instantly — switch engines above. Check Wi-Fi/storage, then tap Retry. Exact attempt log is below.","err");
+      kokoroLogLine("Final error: "+msg.slice(0,500));}
     btn.disabled=false;btn.textContent="↻ Retry loading Kokoro voices";
   }finally{clearInterval(ticker);kokoroLoading=false;}
 });
