@@ -320,6 +320,7 @@ const $=id=>document.getElementById(id);
 const scriptEl=$("script"),scriptStatus=$("scriptStatus"),playStatus=$("playStatus"),kokoroStatus=$("kokoroStatus");
 let lastKokoroChunks=[],lastKokoroScript="",lastKokoroVoice="",lastKokoroSpeed=1,lastKokoroComplete=false;
 let engine="browser",kokoro=null,kokoroLoading=false,kokoroCancelled=false,playing=false,paused=false,queue=[],queueIdx=0,audioCtx=null,kokoroSource=null,kokoroStartedAt=0,kokoroPausedAt=0,kokoroBuffer=null;
+let playToken=0,kokoroPlayResolve=null;
 
 const SAMPLES={
 commercial:"Missed a customer's call? ManBot texts them back in about a minute, so the job goes to you, not the next business on Google. Automation that feels like a hire, priced like software. Try the live demos at ManBot Services dot com.",
@@ -404,6 +405,7 @@ $("loadKokoroBtn").addEventListener("click",async()=>{
   kokoroLoading=true;kokoroCancelled=false;
   const btn=$("loadKokoroBtn");btn.disabled=true;btn.textContent="⏳ Loading Kokoro…";
   $("progressWrap").style.display="block";
+  $("cancelLoadBtn").style.display="";
   $("kokoroLog").textContent="";
   const fill=$("progressFill"),label=$("progressLabel");
   const mobile=isMobileDevice();
@@ -505,6 +507,8 @@ $("loadKokoroBtn").addEventListener("click",async()=>{
       throw new Error("Model downloaded but voices could not speak on this device: "+warmErr.message);
     }
     kokoro=tts;
+    try{if(navigator.storage&&navigator.storage.persist){const granted=await navigator.storage.persist();kokoroLogLine("Persistent storage for the cached model: "+(granted?"granted":"not granted")+".");}}catch(e){}
+    if(engine==="kokoro")setStatus(playStatus,"✅ Kokoro voices loaded — press Play narration.","ok");
     fill.style.width="100%";progressText="✅ Kokoro voices loaded, tested, and cached on this device.";label.textContent=progressText;
     setStatus(kokoroStatus,"✅ Kokoro voices loaded and tested on this device. Pick a voice and press Play narration.","ok");
     btn.textContent="✅ Kokoro voices loaded";
@@ -515,16 +519,64 @@ $("loadKokoroBtn").addEventListener("click",async()=>{
       setStatus(kokoroStatus,"❌ Kokoro could not load: "+msg.slice(0,300)+" Browser voices still work instantly — switch engines above. Check Wi-Fi/storage, then tap Retry. Exact attempt log is below.","err");
       kokoroLogLine("Final error: "+msg.slice(0,500));}
     btn.disabled=false;btn.textContent="↻ Retry loading Kokoro voices";
-  }finally{clearInterval(ticker);kokoroLoading=false;}
+  }finally{clearInterval(ticker);kokoroLoading=false;$("cancelLoadBtn").style.display="none";}
 });
 
 /* Playback */
-function sentences(text){
-  const parts=text.replace(/\s+/g," ").match(/[^.!?…]+[.!?…]*/g)||[];
-  const out=[];let buf="";
-  parts.forEach(p=>{p=p.trim();if(!p)return;if((buf+" "+p).length>220&&buf){out.push(buf);buf=p;}else buf=buf?buf+" "+p:p;});
-  if(buf)out.push(buf);
-  return out.length?out:[text.trim()];
+/* Script guard + chunking: clean the script, split on real sentence ends
+   (not abbreviations like Dr. / Mr. / U.S.A. or decimals like $19.50), and
+   cap every chunk at CHUNK_MAX chars so one Kokoro generation can never
+   balloon memory on a low-RAM phone. */
+const CHUNK_MAX=180;
+const SENT_PH="\u0001";
+function cleanScriptText(text){
+  return String(text==null?"":text)
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu," ")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g," ")
+    .replace(/\s+/g," ")
+    .trim();
+}
+function protectPeriods(t){
+  t=t.replace(/\.\.\.+/g,"…");
+  t=t.replace(/(\d)\.(\d)/g,"$1"+SENT_PH+"$2");
+  const abbr=["U.S.A","U.S","U.K","e.g","i.e","a.m","p.m","Dr","Mr","Mrs","Ms","St","Jr","Sr","Prof","Gen","Sen","Rep","Gov","Capt","Lt","Col","Sgt","vs","etc","approx","Fig","No"];
+  abbr.forEach(a=>{
+    const pat=new RegExp("\\b"+a.replace(/\./g,"\\.")+"\\.","gi");
+    t=t.replace(pat,m=>m.replace(/\./g,SENT_PH));
+  });
+  return t;
+}
+function splitSentencesRaw(text){
+  const t=protectPeriods(text);
+  const parts=t.match(/[^.!?…]+(?:[.!?…]+["'”’)\]]*)?/g)||[];
+  return parts.map(s=>s.split(SENT_PH).join(".").trim()).filter(Boolean);
+}
+function hardSplit(sentence){
+  if(sentence.length<=CHUNK_MAX)return [sentence];
+  const out=[];let cur="";
+  sentence.split(/\s+/).forEach(w=>{
+    if(w.length>CHUNK_MAX){
+      if(cur){out.push(cur);cur="";}
+      while(w.length>CHUNK_MAX){out.push(w.slice(0,CHUNK_MAX));w=w.slice(CHUNK_MAX);}
+      cur=w;return;
+    }
+    if(cur&&(cur+" "+w).length>CHUNK_MAX){out.push(cur);cur=w;}
+    else cur=cur?cur+" "+w:w;
+  });
+  if(cur)out.push(cur);
+  return out;
+}
+function splitScript(text){
+  const sents=splitSentencesRaw(cleanScriptText(text));
+  const chunks=[];let buf="";
+  const pushBuf=()=>{if(buf){chunks.push(buf);buf="";}};
+  sents.forEach(s=>{
+    if(s.length>CHUNK_MAX){pushBuf();hardSplit(s).forEach(c=>chunks.push(c));return;}
+    if(buf&&(buf+" "+s).length>CHUNK_MAX)pushBuf();
+    buf=buf?buf+" "+s:s;
+  });
+  pushBuf();
+  return chunks;
 }
 function transportUI(){
   $("playBtn").disabled=playing&&!paused;
@@ -533,8 +585,10 @@ function transportUI(){
   $("stopBtn").disabled=!playing;
 }
 function stopAll(silent){
+  playToken++;
   if("speechSynthesis" in window)speechSynthesis.cancel();
   if(kokoroSource){try{kokoroSource.onended=null;kokoroSource.stop();}catch(e){}kokoroSource=null;}
+  if(kokoroPlayResolve){const r=kokoroPlayResolve;kokoroPlayResolve=null;r();}
   playing=false;paused=false;queue=[];queueIdx=0;kokoroBuffer=null;transportUI();
   if(!silent)setStatus(playStatus,"Stopped.","info");
 }
@@ -559,7 +613,7 @@ $("playBtn").addEventListener("click",async()=>{
 });
 function playBrowser(text){
   if(!("speechSynthesis" in window)){setStatus(playStatus,"❌ This browser has no built-in voices. Try Kokoro voices instead.","err");return;}
-  queue=sentences(text);queueIdx=0;playing=true;paused=false;transportUI();
+  queue=splitScript(text);queueIdx=0;playing=true;paused=false;transportUI();
   const voice=speechSynthesis.getVoices().find(v=>v.name===$("browserVoice").value);
   const next=()=>{
     if(!playing)return;
@@ -574,37 +628,69 @@ function playBrowser(text){
   };
   next();
 }
+function playKokoroBuffer(buffer){
+  return new Promise(resolve=>{
+    kokoroPlayResolve=resolve;
+    const src=audioCtx.createBufferSource();
+    kokoroSource=src;src.buffer=buffer;src.connect(audioCtx.destination);
+    src.onended=()=>{if(kokoroSource===src)kokoroSource=null;if(kokoroPlayResolve===resolve)kokoroPlayResolve=null;resolve();};
+    src.start();
+  });
+}
 async function playKokoro(text){
   if(!kokoro){setStatus(playStatus,"🎙️ Kokoro voices aren't loaded yet — tap “Load Kokoro voices” above, or switch to instant browser voices.","err");$("loadKokoroBtn").focus();return;}
+  const chunks=splitScript(text);
+  if(!chunks.length){setStatus(playStatus,"✍️ Nothing speakable left after cleaning that script — it may be only symbols or emoji. Add some words and try again.","err");return;}
   playing=true;paused=false;transportUI();
-  setStatus(playStatus,"🎙️ Generating Kokoro narration on your device… longer scripts take a little while.","info");
+  const token=++playToken;
+  const voice=$("kokoroVoice").value,speed=Number($("kokoroSpeed").value);
+  lastKokoroChunks=[];lastKokoroComplete=false;lastKokoroScript=text;lastKokoroVoice=voice;lastKokoroSpeed=speed;
+  setStatus(playStatus,"🎙️ Generating sentence 1 of "+chunks.length+" on your device…","info");
   try{
-    const chunks=sentences(text);
-    lastKokoroChunks=[];lastKokoroComplete=false;lastKokoroScript=text;lastKokoroVoice=$("kokoroVoice").value;lastKokoroSpeed=Number($("kokoroSpeed").value);
     audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
     await audioCtx.resume();
-    for(let i=0;i<chunks.length;i++){
-      if(!playing)return;
-      setStatus(playStatus,"🎙️ Generating sentence "+(i+1)+" of "+chunks.length+"…","info");
-      const audio=await kokoro.generate(chunks[i],{voice:$("kokoroVoice").value,speed:Number($("kokoroSpeed").value)});
-      if(!playing)return;
+    if(!playing||token!==playToken)return;
+    const gen=async i=>{
+      const audio=await kokoro.generate(chunks[i],{voice:voice,speed:speed});
       const data=audio.audio,sr=audio.sampling_rate||24000;
-      lastKokoroChunks.push({data:new Float32Array(data),sampleRate:sr});
-      const buffer=audioCtx.createBuffer(1,data.length,sr);
-      buffer.copyToChannel(data,0);kokoroBuffer=buffer;
-      await new Promise(resolve=>{
-        kokoroSource=audioCtx.createBufferSource();kokoroSource.buffer=buffer;kokoroSource.connect(audioCtx.destination);
-        kokoroSource.onended=()=>{kokoroSource=null;resolve();};
-        setStatus(playStatus,"▶ Playing Kokoro sentence "+(i+1)+" of "+chunks.length+"…","ok");
-        kokoroSource.start();
-      });
+      const copy=new Float32Array(data);
+      const buffer=audioCtx.createBuffer(1,copy.length,sr);
+      buffer.copyToChannel(copy,0);
+      return {buffer:buffer,copy:copy,sampleRate:sr};
+    };
+    // Streaming: at most one chunk pre-generated ahead of the one playing,
+    // so memory stays flat no matter how long the script is.
+    let nextGen=gen(0);nextGen.catch(()=>{});
+    for(let i=0;i<chunks.length;i++){
+      const item=await nextGen;nextGen=null;
+      if(!playing||token!==playToken)return;
+      lastKokoroChunks.push({data:item.copy,sampleRate:item.sampleRate});
+      kokoroBuffer=item.buffer;
+      if(i+1<chunks.length){
+        setStatus(playStatus,"▶ Playing sentence "+(i+1)+" of "+chunks.length+" — generating the next one…","ok");
+        nextGen=gen(i+1);nextGen.catch(()=>{});
+      }else{
+        setStatus(playStatus,"▶ Playing sentence "+(i+1)+" of "+chunks.length+"…","ok");
+      }
+      await playKokoroBuffer(item.buffer);
+      kokoroBuffer=null;item.buffer=null;
+      if(!playing||token!==playToken)return;
     }
-    if(playing){lastKokoroComplete=true;playing=false;transportUI();setStatus(playStatus,"✅ Kokoro narration finished — ready to feed below.","ok");}
+    if(playing&&token===playToken){lastKokoroComplete=true;playing=false;transportUI();setStatus(playStatus,"✅ Kokoro narration finished — ready to feed below.","ok");}
   }catch(err){
+    if(token!==playToken)return;
     playing=false;paused=false;transportUI();
     setStatus(playStatus,"❌ Kokoro generation failed ("+String(err&&err.message||err).slice(0,160)+"). Browser voices still work — switch engines above.","err");
   }
 }
+/* Pause cleanly when the page is hidden or audio is interrupted,
+   instead of dying mid-narration. Resume is the normal Play button. */
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden||!playing||paused)return;
+  if(engine==="browser"&&"speechSynthesis" in window)speechSynthesis.pause();
+  if(engine==="kokoro"&&audioCtx)audioCtx.suspend();
+  paused=true;transportUI();setStatus(playStatus,"⏸ Paused — narration pauses while the page is hidden. Press Resume to continue.","info");
+});
 
 /* Next steps — save script, then go */
 function goNext(url,label){
